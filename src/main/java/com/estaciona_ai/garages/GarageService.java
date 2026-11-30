@@ -1,5 +1,6 @@
 package com.estaciona_ai.garages;
 
+import com.estaciona_ai.storage.StorageService;
 import com.estaciona_ai.users.UserEntity;
 import com.estaciona_ai.users.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -8,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,6 +25,7 @@ public class GarageService {
     private final GarageRepository garageRepository;
     private final UserRepository userRepository;
     private final GarageMapper garageMapper;
+    private final StorageService storageService;
 
     @Transactional
     public GarageResponse createGarage(GarageRequest garageReq, UUID ownerId) {
@@ -105,16 +108,7 @@ public class GarageService {
             GarageRequest garageReq,
             UUID ownerId
     ) {
-        GarageEntity garage = garageRepository.findById(garageId)
-                .orElseThrow(() ->
-                        new EntityNotFoundException(
-                                "Garagem não encontrada com o ID: " + garageId
-                        ));
-        if (!garage.getOwner().getId().equals(ownerId)) {
-            throw new IllegalArgumentException(
-                    "Você não tem permissão para alterar os dados dessa garagem"
-            );
-        }
+        GarageEntity garage = getGarageAndValidateOwner(garageId, ownerId);
         validateGaragePricing(garageReq);
 
         garageMapper.updateEntityFromDto(garageReq, garage);
@@ -127,6 +121,126 @@ public class GarageService {
 
     @Transactional
     public void deleteGarageById(UUID garageId, UUID ownerId) {
+        GarageEntity garage = getGarageAndValidateOwner(garageId, ownerId);
+        garageRepository.delete(garage);
+    }
+
+    @Transactional
+    public GarageResponse uploadGarageCoverImage(
+            UUID garageId,
+            MultipartFile file,
+            UUID ownerId
+    ) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Envie um arquivo de imagem válido para a capa.");
+        }
+
+        GarageEntity garage = getGarageAndValidateOwner(garageId, ownerId);
+
+        deleteOldCoverIfUnusedInGallery(garage);
+
+        String newCoverUrl = storageService.upload(file, "garages/" + garageId + "/cover");
+        garage.setCoverImageUrl(newCoverUrl);
+
+        return garageMapper.toResponse(garageRepository.save(garage));
+    }
+
+    @Transactional
+    public GarageResponse updateGarageCoverImageUrl(
+            UUID garageId,
+            GarageCoverImageRequest request,
+            UUID ownerId
+    ) {
+        GarageEntity garage = getGarageAndValidateOwner(garageId, ownerId);
+
+        deleteOldCoverIfUnusedInGallery(garage);
+        garage.setCoverImageUrl(request.coverImageUrl());
+
+        return garageMapper.toResponse(garageRepository.save(garage));
+    }
+
+    @Transactional
+    public GarageResponse uploadGarageImages(
+            UUID garageId,
+            List<MultipartFile> files,
+            UUID ownerId
+    ) {
+        if (files == null || files.isEmpty()) {
+            throw new IllegalArgumentException("Envie ao menos uma imagem.");
+        }
+
+        GarageEntity garage = getGarageAndValidateOwner(garageId, ownerId);
+
+        List<String> currentImages = garage.getImages() != null
+                ? new ArrayList<>(garage.getImages())
+                : new ArrayList<>();
+
+        for (MultipartFile file : files) {
+            if (file != null && !file.isEmpty()) {
+                String url = storageService.upload(file, "garages/" + garageId + "/gallery");
+                if (!currentImages.contains(url)) {
+                    currentImages.add(url);
+                }
+            }
+        }
+
+        garage.setImages(currentImages);
+        return garageMapper.toResponse(garageRepository.save(garage));
+    }
+
+    @Transactional
+    public GarageResponse addGarageImageUrls(
+            UUID garageId,
+            GarageImagesRequest request,
+            UUID ownerId
+    ) {
+        GarageEntity garage = getGarageAndValidateOwner(garageId, ownerId);
+
+        List<String> currentImages = garage.getImages() != null
+                ? new ArrayList<>(garage.getImages())
+                : new ArrayList<>();
+
+        for (String url : request.images()) {
+            if (url != null && !url.isBlank() && !currentImages.contains(url)) {
+                currentImages.add(url);
+            }
+        }
+
+        garage.setImages(currentImages);
+        return garageMapper.toResponse(garageRepository.save(garage));
+    }
+
+    @Transactional
+    public GarageResponse removeGarageImage(
+            UUID garageId,
+            String imageUrl,
+            UUID ownerId
+    ) {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            throw new IllegalArgumentException("Informe a URL da imagem a ser removida.");
+        }
+
+        GarageEntity garage = getGarageAndValidateOwner(garageId, ownerId);
+
+        List<String> currentImages = garage.getImages() != null
+                ? new ArrayList<>(garage.getImages())
+                : new ArrayList<>();
+
+        boolean removed = currentImages.remove(imageUrl);
+        if (!removed) {
+            throw new EntityNotFoundException("Imagem não encontrada na galeria desta garagem.");
+        }
+
+        garage.setImages(currentImages);
+
+        if (!imageUrl.equals(garage.getCoverImageUrl())) {
+            storageService.delete(imageUrl);
+        }
+
+        return garageMapper.toResponse(garageRepository.save(garage));
+    }
+
+    private GarageEntity getGarageAndValidateOwner(UUID garageId, UUID ownerId) {
         GarageEntity garage = garageRepository.findById(garageId)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
@@ -134,10 +248,20 @@ public class GarageService {
                         ));
         if (!garage.getOwner().getId().equals(ownerId)) {
             throw new IllegalArgumentException(
-                    "Você não tem permissão para deletar esta garagem"
+                    "Você não tem permissão para alterar os dados dessa garagem"
             );
         }
-        garageRepository.delete(garage);
+        return garage;
+    }
+
+    private void deleteOldCoverIfUnusedInGallery(GarageEntity garage) {
+        String oldCover = garage.getCoverImageUrl();
+        if (oldCover != null && !oldCover.isBlank()) {
+            boolean isInGallery = garage.getImages() != null && garage.getImages().contains(oldCover);
+            if (!isInGallery) {
+                storageService.delete(oldCover);
+            }
+        }
     }
 
     private void syncGarageMediaAndCollections(GarageRequest request, GarageEntity garage) {
@@ -145,19 +269,10 @@ public class GarageService {
                 request.features() != null ? new HashSet<>(request.features()) : new HashSet<>()
         );
 
-        List<String> incomingImages = request.images() != null
-                ? new ArrayList<>(request.images())
-                : new ArrayList<>();
-
-        String cover = request.coverImageUrl();
-        if ((cover == null || cover.isBlank()) && !incomingImages.isEmpty()) {
-            cover = incomingImages.get(0);
-        } else if (cover != null && !cover.isBlank() && !incomingImages.contains(cover)) {
-            incomingImages.add(0, cover);
-        }
-
-        garage.setCoverImageUrl(cover);
-        garage.setImages(incomingImages);
+        garage.setCoverImageUrl(request.coverImageUrl());
+        garage.setImages(
+                request.images() != null ? new ArrayList<>(request.images()) : new ArrayList<>()
+        );
     }
 
     private void validateGaragePricing(GarageRequest request) {

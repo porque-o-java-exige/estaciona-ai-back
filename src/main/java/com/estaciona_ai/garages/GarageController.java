@@ -12,8 +12,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
@@ -91,8 +93,8 @@ public class GarageController {
     })
     @GetMapping("/nearby")
     public ResponseEntity<Page<GarageNearbyResponse>> getNearbyGarages(
-            @Parameter(description = "Latitude inicial", example = "-23.561414") @RequestParam double lat,
-            @Parameter(description = "Longitude inicial", example = "-46.655881") @RequestParam double lng,
+            @Parameter(description = "Latitude inicial", example = "-23.6481") @RequestParam double lat,
+            @Parameter(description = "Longitude inicial", example = "-46.7216") @RequestParam double lng,
             @Parameter(description = "Raio máximo de busca em Km", example = "10.0") @RequestParam(defaultValue = "10.0") double radius,
             @PageableDefault(size = 10, page = 0) Pageable pageable
     ) {
@@ -130,5 +132,104 @@ public class GarageController {
         UUID ownerId = securityUtils.getAuthenticatedUserId();
         garageService.deleteGarageById(id, ownerId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(
+            summary = "Upload da Foto de Capa da Garagem",
+            description = "Envia um arquivo de imagem para o Azure Blob Storage e define exclusivamente como foto de capa (coverImageUrl)."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Foto de capa atualizada com sucesso"),
+            @ApiResponse(responseCode = "400", description = "Arquivo inválido"),
+            @ApiResponse(responseCode = "401", description = "Não autorizado"),
+            @ApiResponse(responseCode = "404", description = "Garagem não encontrada")
+    })
+    @PatchMapping(value = "/{id}/cover-image/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<GarageResponse> uploadGarageCoverImage(
+            @Parameter(description = "ID da Garagem") @PathVariable UUID id,
+            @RequestPart("file") MultipartFile file
+    ) {
+        UUID ownerId = securityUtils.getAuthenticatedUserId();
+        return ResponseEntity.ok(garageService.uploadGarageCoverImage(id, file, ownerId));
+    }
+
+    @Operation(
+            summary = "Atualizar URL da Foto de Capa",
+            description = "Define ou troca apenas a URL da foto de capa (coverImageUrl) da garagem."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "URL da foto de capa atualizada com sucesso"),
+            @ApiResponse(responseCode = "400", description = "URL inválida"),
+            @ApiResponse(responseCode = "401", description = "Não autorizado"),
+            @ApiResponse(responseCode = "404", description = "Garagem não encontrada")
+    })
+    @PatchMapping("/{id}/cover-image")
+    public ResponseEntity<GarageResponse> updateGarageCoverImageUrl(
+            @Parameter(description = "ID da Garagem") @PathVariable UUID id,
+            @Valid @RequestBody GarageCoverImageRequest request
+    ) {
+        UUID ownerId = securityUtils.getAuthenticatedUserId();
+        return ResponseEntity.ok(garageService.updateGarageCoverImageUrl(id, request, ownerId));
+    }
+
+    @Operation(
+            summary = "Upload de Fotos da Galeria",
+            description = "Envia uma ou mais fotos para o Azure Blob Storage e adiciona à lista de imagens (images) sem alterar a foto de capa."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Fotos enviadas e adicionadas à galeria"),
+            @ApiResponse(responseCode = "400", description = "Arquivos inválidos"),
+            @ApiResponse(responseCode = "401", description = "Não autorizado"),
+            @ApiResponse(responseCode = "404", description = "Garagem não encontrada")
+    })
+    @PostMapping(value = "/{id}/images/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<GarageResponse> uploadGarageImages(
+            @Parameter(description = "ID da Garagem") @PathVariable UUID id,
+            @RequestPart("files") List<MultipartFile> files
+    ) {
+        UUID ownerId = securityUtils.getAuthenticatedUserId();
+        return ResponseEntity.ok(garageService.uploadGarageImages(id, files, ownerId));
+    }
+
+    @Operation(
+            summary = "Adicionar URLs na Galeria",
+            description = "Adiciona uma lista de URLs na galeria (images) da garagem sem alterar a foto de capa."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "URLs adicionadas à galeria com sucesso"),
+            @ApiResponse(responseCode = "400", description = "Lista de URLs inválida"),
+            @ApiResponse(responseCode = "401", description = "Não autorizado"),
+            @ApiResponse(responseCode = "404", description = "Garagem não encontrada")
+    })
+    @PostMapping("/{id}/images")
+    public ResponseEntity<GarageResponse> addGarageImageUrls(
+            @Parameter(description = "ID da Garagem") @PathVariable UUID id,
+            @Valid @RequestBody GarageImagesRequest request
+    ) {
+        UUID ownerId = securityUtils.getAuthenticatedUserId();
+        return ResponseEntity.ok(garageService.addGarageImageUrls(id, request, ownerId));
+    }
+
+    @Operation(
+            summary = "Remover Foto da Galeria",
+            description = "Remove uma foto específica da lista de imagens (images) da garagem."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Foto removida com sucesso"),
+            @ApiResponse(responseCode = "401", description = "Não autorizado"),
+            @ApiResponse(responseCode = "404", description = "Garagem ou imagem não encontrada")
+    })
+    @DeleteMapping("/{id}/images")
+    public ResponseEntity<GarageResponse> removeGarageImage(
+            @Parameter(description = "ID da Garagem") @PathVariable UUID id,
+            @Parameter(description = "URL da imagem a ser removida") @RequestParam String imageUrl
+    ) {
+        UUID ownerId = securityUtils.getAuthenticatedUserId();
+        return ResponseEntity.ok(garageService.removeGarageImage(id, imageUrl, ownerId));
     }
 }
