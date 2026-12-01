@@ -38,6 +38,10 @@ public class BookingService {
         GarageEntity garage = garageRepository.findById(request.garageId())
                 .orElseThrow(() -> new EntityNotFoundException("Garagem não encontrada com ID: " + request.garageId()));
 
+        if (garage.getOwner().getId().equals(driverId)) {
+            throw new IllegalArgumentException("Você não pode reservar sua própria garagem.");
+        }
+
         VehicleEntity vehicle = vehicleRepository.findById(request.vehicleId())
                 .orElseThrow(() -> new EntityNotFoundException("Veículo não encontrado com ID: " + request.vehicleId()));
 
@@ -149,6 +153,10 @@ public class BookingService {
     }
 
     private void linkOrCreateChatRoom(BookingEntity booking, UserEntity driver, GarageEntity garage) {
+        if (garage.getOwner().getId().equals(driver.getId())) {
+            throw new IllegalArgumentException("Não é possível criar uma sala de chat consigo mesmo.");
+        }
+
         Optional<ChatRoomEntity> existingRoom = chatRoomRepository
                 .findByGarageIdAndDriverId(garage.getId(), driver.getId());
 
