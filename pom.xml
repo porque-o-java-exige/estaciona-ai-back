@@ -108,6 +108,11 @@
             <version>0.11.5</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- Mail Dependency -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
         <!-- Springdoc OpenAPI -->
         <dependency>
             <groupId>org.springdoc</groupId>
