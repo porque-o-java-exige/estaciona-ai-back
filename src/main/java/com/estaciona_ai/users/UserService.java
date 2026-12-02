@@ -1,5 +1,6 @@
 package com.estaciona_ai.users;
 
+import com.estaciona_ai.email.EmailService;
 import com.estaciona_ai.enums.RolesEnum;
 import com.estaciona_ai.enums.StatusEnum;
 import com.estaciona_ai.storage.StorageService;
@@ -9,9 +10,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class UserService {
@@ -19,17 +22,24 @@ public class UserService {
     private final UserMapper userMapper;
     private final StorageService storageService;
     private final PasswordEncoder passwordEncoder;
+    private final EmailService emailService;
+
+    private record OtpEntry(String code, LocalDateTime expiresAt) {}
+    private final ConcurrentHashMap<String, OtpEntry> otpStorage = new ConcurrentHashMap<>();
+    private final SecureRandom secureRandom = new SecureRandom();
 
     public UserService(
             UserRepository userRepository,
             UserMapper userMapper,
             StorageService storageService,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            EmailService emailService
     ) {
         this.userRepository = userRepository;
         this.userMapper = userMapper;
         this.storageService = storageService;
         this.passwordEncoder = passwordEncoder;
+        this.emailService = emailService;
     }
 
     public UserResponse createUser(UserRequest userReq) {
@@ -74,6 +84,39 @@ public class UserService {
         user.setUpdatedAt(LocalDateTime.now());
         UserEntity updatedUser = userRepository.save(user);
         return userMapper.toResponse(updatedUser);
+    }
+
+    public void requestPasswordReset(UserForgotPasswordRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+
+        userRepository.findByEmail(normalizedEmail).ifPresent(user -> {
+            String code = String.format("%06d", secureRandom.nextInt(1_000_000));
+            otpStorage.put(normalizedEmail, new OtpEntry(code, LocalDateTime.now().plusMinutes(10)));
+            emailService.sendPasswordResetOtp(user.getEmail(), user.getName(), code);
+        });
+    }
+
+    public void resetPassword(UserResetPasswordRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        OtpEntry entry = otpStorage.get(normalizedEmail);
+
+        if (entry == null || LocalDateTime.now().isAfter(entry.expiresAt())) {
+            otpStorage.remove(normalizedEmail);
+            throw new IllegalArgumentException("Código inválido ou expirado. Solicite um novo código.");
+        }
+
+        if (!entry.code().equals(request.code().trim())) {
+            throw new IllegalArgumentException("Código de verificação incorreto.");
+        }
+
+        UserEntity user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new EntityNotFoundException("Nenhum usuário encontrado com este e-mail."));
+
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        user.setUpdatedAt(LocalDateTime.now());
+        userRepository.save(user);
+
+        otpStorage.remove(normalizedEmail);
     }
 
     public UserResponse updateUserPhoto(UUID id, MultipartFile file) {
