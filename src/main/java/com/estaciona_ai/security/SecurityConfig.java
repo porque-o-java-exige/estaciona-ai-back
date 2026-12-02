@@ -36,6 +36,10 @@ public class SecurityConfig {
                         // 2. Cadastro de Usuário (Público)
                         .requestMatchers(HttpMethod.POST, "/users").permitAll()
 
+                        // 2.1 Resetar a senha (Público)
+                        .requestMatchers(HttpMethod.POST, "/users/forgot-password").permitAll()
+                        .requestMatchers(HttpMethod.PATCH, "/users/reset-password").permitAll()
+
                         // 3. Webhook do Mercado Pago (Público)
                         .requestMatchers(HttpMethod.POST, "/payments/webhook").permitAll()
 
