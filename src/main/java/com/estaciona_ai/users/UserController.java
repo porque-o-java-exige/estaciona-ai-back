@@ -86,7 +86,27 @@ public class UserController {
         UserResponse userRes = userService.updateUser(id, userReq);
         return ResponseEntity.ok(userRes);
     }
-
+    @Operation(summary = "Solicitar Código de Redefinição de Senha", description = "Envia um código OTP de 6 dígitos para o e-mail cadastrado. Endpoint público.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Solicitação processada com sucesso"),
+            @ApiResponse(responseCode = "400", description = "E-mail inválido")
+    })
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody UserForgotPasswordRequest request) {
+        userService.requestPasswordReset(request);
+        return ResponseEntity.ok().build();
+    }
+    @Operation(summary = "Redefinir Senha", description = "Altera a senha do usuário validando o código OTP enviado por e-mail. Endpoint público.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Senha redefinida com sucesso"),
+            @ApiResponse(responseCode = "400", description = "Código inválido, expirado ou dados inválidos"),
+            @ApiResponse(responseCode = "404", description = "E-mail não encontrado")
+    })
+    @PatchMapping("/reset-password")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody UserResetPasswordRequest request) {
+        userService.resetPassword(request);
+        return ResponseEntity.noContent().build();
+    }
     @Operation(summary = "Excluir Usuário", description = "Remove o cadastro de um usuário do sistema.")
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses(value = {
