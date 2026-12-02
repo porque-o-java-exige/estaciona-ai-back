@@ -6,8 +6,8 @@ API RESTful do **EstacionaAI**, plataforma de locação e reserva de vagas de ga
 
 ## Ambiente de Produção (Online)
 
-* **Base URL da API:** `https://estaciona-ai-app-dweefuc2eqckdwfn.brazilsouth-01.azurewebsites.net`
-* **Documentação Interativa (Swagger UI):** `https://estaciona-ai-app-dweefuc2eqckdwfn.brazilsouth-01.azurewebsites.net/swagger-ui/index.html`
+* **Base URL da API:** <https://estaciona-ai-app-dweefuc2eqckdwfn.brazilsouth-01.azurewebsites.net>
+* **Documentação Interativa (Swagger UI):** <https://estaciona-ai-app-dweefuc2eqckdwfn.brazilsouth-01.azurewebsites.net/swagger-ui/index.html>
 
 ---
 
@@ -93,32 +93,54 @@ EXPO_PUBLIC_API_URL=[https://estaciona-ai-app-dweefuc2eqckdwfn.brazilsouth-01.az
 ├── .mvn/
 │   └── wrapper/
 │       └── maven-wrapper.properties
-├── src/
-│   ├── main/
-│   │   ├── java/
-│   │   │   └── com.estaciona_ai/
-│   │   │       ├── config/
-│   │   │       ├── controllers/
-│   │   │       ├── dtos/
-│   │   │       ├── entities/
-│   │   │       ├── repositories/
-│   │   │       ├── security/
-│   │   │       ├── services/
-│   │   │       └── Application.java
-│   │   └── resources/
-│   │       ├── application.properties
-│   │       └── data.sql
-│   └── test/
+├── src/                                      # Diretório principal do código-fonte e testes
+│   ├── main/                                 # Código da aplicação
+│   │   ├── java/                             # Classes e pacotes Java
+│   │   │   └── com/
+│   │   │       └── estaciona_ai/             # Pacote raiz da aplicação
+│   │   │           ├── bookings/             # Gerenciamento de reservas
+│   │   │           ├── chat/                 # Comunicação entre usuários
+│   │   │           ├── config/               # Configurações gerais da aplicação
+│   │   │           ├── garages/              # Cadastro e gerenciamento de garagens
+│   │   │           ├── notifications/        # Gerenciamento de notificações
+│   │   │           ├── payments/             # Processamento e gerenciamento de pagamentos
+│   │   │           ├── reviews/              # Avaliações de usuários e garagens
+│   │   │           ├── security/             # Autenticação, autorização e segurança
+│   │   │           ├── storage/              # Upload e gerenciamento de arquivos
+│   │   │           ├── users/                # Cadastro e gerenciamento de usuários
+│   │   │           ├── vehicles/             # Cadastro e gerenciamento de veículos
+│   │   │           └── Application.java      # Ponto de entrada da aplicação Spring Boot
+│   │   └── resources/                        # Arquivos de configuração e recursos
+│   │       ├── application.properties        # Configurações da aplicação
+│   │       └── data.sql                      # Script de carga inicial do banco de dados
+│   └── test/                                 # Código destinado aos testes automatizados
 │       └── java/
-│           └── com.estaciona_ai/
-│               └── ApplicationTests.java
+│           └── com/
+│               └── estaciona_ai/
+│                   └── ApplicationTests.java # Testes da aplicação
 ├── .gitattributes
 ├── .gitignore
 ├── mvnw
 ├── mvnw.cmd
-├── pom.xml
+├── pom.xml                                   # Gerenciamento de dependências e build Maven
 └── README.md
 ```
+
+### Organização dos pacotes
+
+A aplicação utiliza uma organização orientada a funcionalidades (*feature-based package organization*). Cada pacote reúne as classes relacionadas à sua respectiva funcionalidade, evitando a separação global por camadas.
+
+Dentro de cada módulo, podem estar presentes:
+
+* **Controller:** recebe e direciona as requisições HTTP.
+* **Service:** concentra as regras de negócio e a lógica da funcionalidade.
+* **Entity:** representa as entidades persistidas no banco de dados.
+* **Repository:** realiza as operações de acesso aos dados.
+* **Mapper:** realiza a conversão entre entidades e objetos de requisição/resposta.
+* **Request:** representa os dados recebidos nas requisições.
+* **Response:** representa os dados devolvidos pela API.
+
+Dessa forma, classes como `GarageController`, `GarageService`, `GarageMapper`, `GarageRequest` e `GarageResponse` pertencem ao módulo `garages`, em vez de serem distribuídas em pacotes genéricos separados por tipo de classe.
 
 ---
 
@@ -143,15 +165,24 @@ EXPO_PUBLIC_API_URL=[https://estaciona-ai-app-dweefuc2eqckdwfn.brazilsouth-01.az
   ```
 
 ### Endpoints
-* **`kebab-case`**, sem iniciar ou finalizar com `/` e separando palavras compostas por hífen.
+* **Organização das rotas:** URLs orientadas a recursos, com nomes em minúsculo e, preferencialmente, no plural. Recursos e sub-recursos são organizados em segmentos separados por `/`, utilizando identificadores quando necessário.
+* **Operações CRUD:** definidas pelo método HTTP (`GET`, `POST`, `PUT`, `PATCH` e `DELETE`), evitando adicionar verbos desnecessários à rota.
+* **Sub-recursos e operações específicas:** podem ser representados por segmentos adicionais após o recurso ou seu identificador. Nomes compostos dentro de um segmento podem utilizar hífen.
+
   ```java
   @RestController
-  @RequestMapping("user")
+  @RequestMapping("/users")
   public class UserController {
 
-      @PostMapping("login-admin")
-      public ResponseEntity<?> login(@RequestBody UserRequestDTO user) {
-          return ResponseEntity.ok(userService.login(user));
+      @PostMapping
+      public ResponseEntity<UserResponse> createUser(@RequestBody UserRequest userReq) {
+          UserResponse createdUser = userService.createUser(userReq);
+          return ResponseEntity.status(HttpStatus.CREATED).body(createdUser);
+      }
+
+      @GetMapping("/{id}")
+      public ResponseEntity<UserResponse> getUserById(@PathVariable UUID id) {
+          return ResponseEntity.ok(userService.getUserById(id));
       }
   }
   ```
